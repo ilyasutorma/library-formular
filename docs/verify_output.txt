@@ -1,0 +1,68 @@
+SQLite 3.53.1
+Таблицы: audit_log, authors, books, copies, fines, loans, notifications, readers, reservations, roles, settings, users
+Триггеры: trg_loans_ai, trg_loans_au_return, trg_loans_bi, trg_res_ai, trg_res_au, trg_res_bi
+Индексы: ix_books_author, ix_books_title, ix_copies_book_status, ix_loans_due_open, ix_loans_reader_open, ix_notif_reader, ix_res_reader, sqlite_autoindex_authors_1, sqlite_autoindex_books_1, sqlite_autoindex_copies_1, sqlite_autoindex_copies_2, sqlite_autoindex_fines_1, sqlite_autoindex_notifications_1, sqlite_autoindex_readers_1, sqlite_autoindex_readers_2, sqlite_autoindex_readers_3, sqlite_autoindex_roles_1, sqlite_autoindex_settings_1, sqlite_autoindex_users_1, ux_loans_copy_open, ux_res_copy_active
+
+== Сценарии триггеров и ограничений ==
+[OK ] Выдача свободного экземпляра проходит
+[OK ] Триггер: экземпляр стал 'issued'
+[OK ] Триггер: повторная выдача того же экземпляра отклонена
+[OK ] Триггер: шестая книга читателю отклонена (лимит 5)
+[OK ] Возврат: UPDATE returned_at
+[OK ] Триггер: после возврата экземпляр 'available'
+[OK ] Журнал: есть LOAN_ISSUED и LOAN_RETURNED
+[OK ] Бронь свободного экземпляра проходит
+[OK ] Триггер: экземпляр стал 'reserved'
+[OK ] Триггер: выдача чужого забронированного экземпляра отклонена
+[OK ] Выдача экземпляра владельцу брони проходит
+[OK ] Триггер: бронь стала 'fulfilled'
+[OK ] Триггер: истечение брони освобождает экземпляр
+[OK ] FK: выдача несуществующему читателю отклонена
+[OK ] CHECK: срок раньше даты выдачи отклонён
+[OK ] UNIQUE: дубликат ISBN отклонён
+[OK ] Регистронезависимый поиск по кириллице
+[OK ] Расчёт просрочки в SQL: 2026-12-30 -> 2027-01-02 = 3 дня
+
+Итог: пройдено 18, провалено 0
+
+== EXPLAIN QUERY PLAN ==
+
+1. Просроченные открытые выдачи (отчёт о задолженностях)
+  SQL: SELECT id FROM loans WHERE returned_at IS NULL AND due_at < '2027-01-02'
+  -> SEARCH loans USING INDEX ix_loans_due_open (due_at<?)
+
+2. Книги на руках у читателя (формуляр)
+  SQL: SELECT id FROM loans WHERE reader_id = 1 AND returned_at IS NULL
+  -> SEARCH loans USING INDEX ix_loans_reader_open (reader_id=?)
+
+3. Свободный экземпляр книги (бронирование)
+  SQL: SELECT id FROM copies WHERE book_id = 1 AND status = 'available' ORDER BY id LIMIT 1
+  -> SEARCH copies USING COVERING INDEX ix_copies_book_status (book_id=? AND status=?)
+
+4. Поиск экземпляра по штрихкоду (выдача, возврат)
+  SQL: SELECT id FROM copies WHERE barcode = 'B00101'
+  -> SEARCH copies USING COVERING INDEX sqlite_autoindex_copies_2 (barcode=?)
+
+5а. Поиск читателя по билету или QR через OR (до оптимизации)
+  SQL: SELECT id FROM readers WHERE card_no = 'R0001' OR qr_token = 't1'
+  -> SCAN readers
+
+5б. Тот же поиск через UNION (после оптимизации)
+  SQL: SELECT id FROM readers WHERE card_no = 'R0001' UNION SELECT id FROM readers WHERE qr_token = 't1'
+  -> MERGE (UNION)
+  -> LEFT
+  -> SEARCH readers USING COVERING INDEX sqlite_autoindex_readers_2 (card_no=?)
+  -> RIGHT
+  -> SEARCH readers USING COVERING INDEX sqlite_autoindex_readers_3 (qr_token=?)
+
+6. Книги автора (каталог)
+  SQL: SELECT b.title FROM books b WHERE b.author_id = 3
+  -> SEARCH b USING INDEX ix_books_author (author_id=?)
+
+7. Поиск по подстроке названия (LIKE '%...%')
+  SQL: SELECT id FROM books WHERE lower_ru(title) LIKE '%война%'
+  -> SCAN books USING COVERING INDEX ix_books_title
+
+8. Активные брони читателя
+  SQL: SELECT id FROM reservations WHERE reader_id = 2 AND status = 'active'
+  -> SEARCH reservations USING COVERING INDEX ix_res_reader (reader_id=? AND status=?)

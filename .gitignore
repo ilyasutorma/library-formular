@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.db
+.env
+.gradle/
+build/
+local.properties
+.idea/

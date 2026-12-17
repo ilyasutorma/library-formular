@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "Library.Api": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "JWT_KEY": "SuperSecretLibraryKeyForJwtTokenGeneration2026!"
+      },
+      "applicationUrl": "https://localhost:52156;http://localhost:52157"
+    }
+  }
+}

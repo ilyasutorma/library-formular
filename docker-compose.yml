@@ -1,0 +1,11 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    env_file: .env          # JWT_KEY, SEED_DEMO
+    volumes:
+      - dbdata:/data        # файл SQLite хранится в томе
+
+volumes:
+  dbdata:
